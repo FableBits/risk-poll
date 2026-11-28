@@ -1249,8 +1249,180 @@ function setActiveCategory(category) {
   });
 }
 
+// --- Category menus (open upward from the bottom category bar) ---
+// Hovering a category (mouse) or tapping it (touch) opens a menu with the
+// category intro and every question in it. Picking one jumps there with
+// the same smooth jump the category names used to do. The orange
+// highlight on the bar is still set only by the step the reader lands on.
+// Labels are shown as written here; "metric" is the step's data-metric
+// (or data-metric-worry in the split category). No metric = the intro.
+const CATEGORY_MENU = {
+  "main-risks": [
+    { label: "Category intro" },
+    { label: "Greatest risk", metric: "Greatest_Risk" },
+    { label: "Safer than 5 years ago", metric: "More_Safe" },
+    { label: "Disaster in past five years", metric: "Disaster5Y" },
+    { label: "Climate change", metric: "Climate_Change" }
+  ],
+  "worry-experience": [
+    { label: "Category intro" },
+    { label: "Food", metric: "Worried_Food" },
+    { label: "Water", metric: "Worried_Water" },
+    { label: "Violent crime", metric: "Worried_Crime" },
+    { label: "Severe weather", metric: "Worried_Weather" },
+    { label: "Mental health", metric: "Worried_Mental" },
+    { label: "Work", metric: "Worried_Work" }
+  ],
+  discrimination: [
+    { label: "Category intro" },
+    { label: "Skin color", metric: "Discrim_Color" },
+    { label: "Gender", metric: "Discrim_Gender" },
+    { label: "Religion", metric: "Discirm_Religion" },
+    { label: "Ethnicity", metric: "Discrim_Ethnic" },
+    { label: "Disability", metric: "Discrim_Disability" }
+  ],
+  resilience: [
+    { label: "Category intro" },
+    { label: "Individual", metric: "Resilience_idv" },
+    { label: "Household", metric: "Resilience_hhl" },
+    { label: "Community", metric: "Resilience_com" },
+    { label: "Society", metric: "Resilience_soc" }
+  ]
+};
+
+// Set once the story is ready (see the Scrollama setup below).
+let onCategoryMenuPick = null;
+// The step the reader is on, used to mark the current item in orange.
+let categoryMenuCurrentStep = null;
+
+const categoryMenu = document.createElement("div");
+categoryMenu.id = "category-menu";
+categoryMenu.className = "category-menu";
+categoryMenu.setAttribute("role", "menu");
+categoryMenu.hidden = true;
+document.body.appendChild(categoryMenu);
+
+let categoryMenuOpenFor = null;
+let categoryMenuCloseTimer = null;
+let lastPointerType = "mouse";
+
+function categoryMenuTargetStep(category, metric) {
+  if (!metric) return document.querySelector(`.step[data-category="${category}"]`);
+  return document.querySelector(
+    `.step[data-type="reveal-1"][data-metric="${metric}"], ` +
+    `.step[data-type="reveal-1"][data-metric-worry="${metric}"]`
+  );
+}
+
+function markCategoryMenuCurrent() {
+  const step = categoryMenuCurrentStep;
+  const curCategory = step ? step.dataset.category : null;
+  const curMetric = step ? (step.dataset.metric || step.dataset.metricWorry || null) : null;
+  categoryMenu.querySelectorAll(".category-menu-item").forEach((item) => {
+    const isCurrent = item.dataset.category === curCategory &&
+      (item.dataset.metric || null) === curMetric;
+    item.classList.toggle("current", isCurrent);
+  });
+}
+
+function setCategoryMenuCurrent(stepEl) {
+  categoryMenuCurrentStep = stepEl;
+  if (!categoryMenu.hidden) markCategoryMenuCurrent();
+}
+
+function cancelCategoryMenuClose() {
+  clearTimeout(categoryMenuCloseTimer);
+  categoryMenuCloseTimer = null;
+}
+
+function closeCategoryMenu() {
+  cancelCategoryMenuClose();
+  categoryMenu.hidden = true;
+  categoryMenuOpenFor = null;
+  categoryLinks.forEach((link) => link.classList.remove("menu-open"));
+}
+
+function scheduleCategoryMenuClose() {
+  cancelCategoryMenuClose();
+  categoryMenuCloseTimer = setTimeout(closeCategoryMenu, 200);
+}
+
+function openCategoryMenu(link) {
+  cancelCategoryMenuClose();
+  const category = link.dataset.category;
+  if (categoryMenuOpenFor !== category) {
+    categoryMenu.innerHTML = "";
+    (CATEGORY_MENU[category] || []).forEach((entry) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "category-menu-item";
+      item.setAttribute("role", "menuitem");
+      item.textContent = entry.label;
+      item.dataset.category = category;
+      if (entry.metric) item.dataset.metric = entry.metric;
+      categoryMenu.appendChild(item);
+    });
+    categoryMenuOpenFor = category;
+  }
+  categoryLinks.forEach((l) => l.classList.toggle("menu-open", l === link));
+  markCategoryMenuCurrent();
+
+  // Show it, then place it right above the category, centred on it but
+  // kept inside the screen edges.
+  categoryMenu.hidden = false;
+  const r = link.getBoundingClientRect();
+  const navTop = document.getElementById("category-nav").getBoundingClientRect().top;
+  const viewW = document.documentElement.clientWidth;
+  const viewH = document.documentElement.clientHeight;
+  const w = categoryMenu.offsetWidth;
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), viewW - w - 8);
+  categoryMenu.style.left = `${Math.round(left)}px`;
+  categoryMenu.style.bottom = `${Math.round(viewH - Math.min(r.top, navTop) + 8)}px`;
+}
+
+categoryLinks.forEach((link) => {
+  link.addEventListener("pointerenter", (e) => {
+    if (e.pointerType === "mouse") openCategoryMenu(link);
+  });
+  link.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") scheduleCategoryMenuClose();
+  });
+  link.addEventListener("click", () => {
+    // Mouse: hovering already opened it; a click just keeps it open.
+    // Touch/pen: a tap toggles this category's menu.
+    if (lastPointerType !== "mouse" && categoryMenuOpenFor === link.dataset.category && !categoryMenu.hidden) {
+      closeCategoryMenu();
+    } else {
+      openCategoryMenu(link);
+    }
+  });
+});
+
+categoryMenu.addEventListener("pointerenter", cancelCategoryMenuClose);
+categoryMenu.addEventListener("pointerleave", (e) => {
+  if (e.pointerType === "mouse") scheduleCategoryMenuClose();
+});
+categoryMenu.addEventListener("click", (e) => {
+  const item = e.target.closest(".category-menu-item");
+  if (!item) return;
+  const step = categoryMenuTargetStep(item.dataset.category, item.dataset.metric);
+  closeCategoryMenu();
+  if (step && onCategoryMenuPick) onCategoryMenuPick(step);
+});
+
+document.addEventListener("pointerdown", (e) => {
+  lastPointerType = e.pointerType || "mouse";
+  if (categoryMenu.hidden) return;
+  if (categoryMenu.contains(e.target) || e.target.closest("#category-nav")) return;
+  closeCategoryMenu();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !categoryMenu.hidden) closeCategoryMenu();
+});
+
 async function handleStepEnter(response) {
   const stepEl = response.element;
+  setCategoryMenuCurrent(stepEl);
   const title = stepEl.dataset.title;
   const category = stepEl.dataset.category;
   const type = stepEl.dataset.type;
@@ -1372,62 +1544,72 @@ ensureMetricLoaded("Greatest_Risk").then((data) => {
     });
   });
 
-  categoryLinks.forEach((link) => {
-    link.addEventListener("click", () => {
-      const category = link.dataset.category;
-      const firstStepOfCategory = document.querySelector(
-        `.step[data-category="${category}"]`
-      );
-      if (!firstStepOfCategory) return;
-      const jumpTarget = firstStepOfCategory.querySelector("p") || firstStepOfCategory;
+  // Smooth jump to a step, used by the category menus. For an intro step
+  // the text is centred on screen; for a question it is the question's
+  // first (single-panel) step, centred on the line where steps switch.
+  let cancelActiveJump = null;
 
-      // Smooth scrolling crosses intermediate steps, causing scrollama to
-      // fire onStepEnter repeatedly (blinking) and sometimes settle on the
-      // wrong step. So: disable scrollama for the duration of the jump,
-      // scroll, then manually trigger the correct step once settled.
-      scroller.disable();
+  function jumpToStep(targetStep) {
+    // A new pick while a jump is still moving replaces the old jump.
+    if (cancelActiveJump) cancelActiveJump();
+    const jumpTarget = targetStep.querySelector("p") || targetStep;
 
-      let settled = false;
-      let lastY = window.scrollY;
-      let stableCount = 0;
-      
-      const finishJump = () => {
-        if (settled) return;
-        settled = true;
-        clearInterval(pollId);
-        scroller.enable();
-        lastEnteredStep = firstStepOfCategory;
-        handleStepEnter({ element: firstStepOfCategory, direction: "down" });
-      };
+    // Smooth scrolling crosses intermediate steps, causing scrollama to
+    // fire onStepEnter repeatedly (blinking) and sometimes settle on the
+    // wrong step. So: disable scrollama for the duration of the jump,
+    // scroll, then manually trigger the correct step once settled.
+    scroller.disable();
 
-      // Poll scroll position instead of relying on a single scrollend
-      // event, which can fire early due to leftover scroll momentum.
-      const pollId = setInterval(() => {
-        const y = window.scrollY;
-        if (Math.abs(y - lastY) < 1) {
-          stableCount++;
-          if (stableCount >= 3) finishJump(); // ~150ms of no movement
-        } else {
-          stableCount = 0;
-        }
-        lastY = y;
-      }, 50);
+    let settled = false;
+    let lastY = window.scrollY;
+    let stableCount = 0;
 
-      // Hard fallback in case something goes wrong.
-      setTimeout(finishJump, IS_EMBEDDED ? 2500 : 1500);
+    const stopTimers = () => {
+      settled = true;
+      clearInterval(pollId);
+      clearTimeout(fallbackId);
+      cancelActiveJump = null;
+    };
 
-      if (IS_EMBEDDED && window.storyParentOrigin) {
-        // Embedded: this page's scroll position is driven by the blog's
-        // scroll, so scrolling here alone would be undone on the next
-        // wheel/touch. Ask the blog to scroll to the matching point
-        // instead; its progress messages then move this page there.
-        const progress = window.storyProgressForStep(jumpTarget);
-        parent.postMessage({ type: "story-scroll-to", progress }, window.storyParentOrigin);
+    const finishJump = () => {
+      if (settled) return;
+      stopTimers();
+      scroller.enable();
+      lastEnteredStep = targetStep;
+      handleStepEnter({ element: targetStep, direction: "down" });
+    };
+
+    // Poll scroll position instead of relying on a single scrollend
+    // event, which can fire early due to leftover scroll momentum.
+    const pollId = setInterval(() => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 1) {
+        stableCount++;
+        if (stableCount >= 3) finishJump(); // ~150ms of no movement
       } else {
-        jumpTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+        stableCount = 0;
       }
-    });
-  });       
+      lastY = y;
+    }, 50);
+
+    // Hard fallback in case something goes wrong.
+    const fallbackId = setTimeout(finishJump, IS_EMBEDDED ? 2500 : 1500);
+
+    cancelActiveJump = () => { if (!settled) stopTimers(); };
+
+    if (IS_EMBEDDED && window.storyParentOrigin) {
+      // Embedded: this page's scroll position is driven by the blog's
+      // scroll, so scrolling here alone would be undone on the next
+      // wheel/touch. Ask the blog to scroll to the matching point
+      // instead; its progress messages then move this page there.
+      const progress = window.storyProgressForStep(jumpTarget);
+      parent.postMessage({ type: "story-scroll-to", progress }, window.storyParentOrigin);
+    } else {
+      jumpTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  onCategoryMenuPick = jumpToStep;
 });
 
 // --- Controls bar: populate dropdowns + wire interactions ---
