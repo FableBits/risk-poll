@@ -1367,18 +1367,33 @@ function openCategoryMenu(link) {
   categoryLinks.forEach((l) => l.classList.toggle("menu-open", l === link));
   markCategoryMenuCurrent();
 
-  // Show it, then place it right above the category, centred on it but
-  // kept inside the screen edges.
   categoryMenu.hidden = false;
+  positionCategoryMenu(link);
+}
+
+// Place the open menu right above the category bar, centred on the
+// category but kept inside the screen edges. Positioned from the top
+// (top = bar top - menu height - gap), not from the bottom: on phones the
+// screen height used for "bottom" changes as the address bar shows and
+// hides, which pushed the menu down over the category names.
+function positionCategoryMenu(link) {
   const r = link.getBoundingClientRect();
   const navTop = document.getElementById("category-nav").getBoundingClientRect().top;
   const viewW = document.documentElement.clientWidth;
-  const viewH = document.documentElement.clientHeight;
   const w = categoryMenu.offsetWidth;
+  const h = categoryMenu.offsetHeight;
   const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), viewW - w - 8);
   categoryMenu.style.left = `${Math.round(left)}px`;
-  categoryMenu.style.bottom = `${Math.round(viewH - Math.min(r.top, navTop) + 8)}px`;
+  categoryMenu.style.top = `${Math.round(Math.min(r.top, navTop) - 8 - h)}px`;
 }
+
+// Keep an open menu in place if the screen size changes (rotating the
+// phone, the address bar showing or hiding).
+window.addEventListener("resize", () => {
+  if (categoryMenu.hidden || !categoryMenuOpenFor) return;
+  const link = document.querySelector(`.category-link[data-category="${categoryMenuOpenFor}"]`);
+  if (link) positionCategoryMenu(link);
+});
 
 categoryLinks.forEach((link) => {
   link.addEventListener("pointerenter", (e) => {
