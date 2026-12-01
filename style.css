@@ -116,7 +116,7 @@ body {
 
 .panel-label {
   font-size: 0.9rem;
-  color: #FEF3C6;
+  color: #EFDDB3;
   margin-bottom: 2px;
   flex-shrink: 0;
 }
@@ -195,7 +195,7 @@ body {
   text-align: center;
   font-size: 1.4rem;
   font-weight: bold;
-  color: #E4E4E7;
+  color: #EAE6DF;
   padding: 15px 10px;
   z-index: 2;
 }
