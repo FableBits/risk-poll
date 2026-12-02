@@ -67,7 +67,7 @@ body {
 .chart-half .shared-legend { grid-column: 1 / -1; }
 .chart-half .shared-legend { grid-row: 3; }
 .chart-half:not(.compare) .chart-panel[id^="panel-own"] { grid-column: 1 / -1; }
-.chart-half-title { text-align:center; font-weight:bold; color:#aaa; font-size:0.95rem; }
+.chart-half-title { text-align:center; font-weight:bold; color:#B8B0A2; font-size:0.95rem; }
 
 @media (min-width: 1800px) {
   #chart-area {
